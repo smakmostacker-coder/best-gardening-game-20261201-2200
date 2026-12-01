@@ -1,3 +1,9 @@
+// SUNNYPATCH — a four-season gardening game: plant, water and harvest through spring,
+// summer, autumn and winter, each season changing what grows and what the garden needs.
+// This program hands the game in: it copies game/ (the playable static game) and
+// screenshots/ (3 or 4 stills, the first by name the cover) into /output, then writes
+// /output/dossier.json, the summary the judge reads. Run it with:
+//   MAKEFUN_OUTPUT_DIR=out node main.ts
 // A working best-game-01 entry (Node 22, standard library only): the game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
@@ -14,6 +20,7 @@
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -174,4 +181,35 @@ function refusalReport(dir: string, root: 'game' | 'app', caps: DossierCaps, err
     ...found.map((line) => `  ${line}`),
     `(buildDossier stopped at the first it met: ${err.message})`,
   ].join('\n');
+}
+
+// ---- SUNNYPATCH hand-in check: read the dossier back and summarise what was handed in ----
+// Runs only when the dossier write above succeeded; counts the game files and their total
+// bytes, checks screenshots/ holds 3 or 4 files, and prints one summary line. A wrong
+// screenshot count fails the run so a bad hand-in never looks like a good one.
+if (!process.exitCode) {
+  const dossierText = readFileSync(join(out, 'dossier.json'), 'utf8');
+  JSON.parse(dossierText);
+  let gameFiles = 0;
+  let gameBytes = 0;
+  const walkGame = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walkGame(path);
+      else if (entry.isFile()) {
+        gameFiles++;
+        gameBytes += lstatSync(path).size;
+      }
+    }
+  };
+  walkGame(join(out, 'game'));
+  const shots = readdirSync(join(out, 'screenshots'), { withFileTypes: true })
+    .filter((e) => e.isFile() && !e.name.startsWith('.'))
+    .map((e) => e.name)
+    .sort();
+  if (shots.length < 3 || shots.length > 4) {
+    console.error(`SUNNYPATCH hand-in failed: screenshots/ holds ${shots.length} files, expected 3 or 4`);
+    process.exit(1);
+  }
+  console.log(`SUNNYPATCH hand-in OK: ${gameFiles} game files, ${gameBytes} bytes, ${shots.length} screenshots`);
 }
